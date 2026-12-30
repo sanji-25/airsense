@@ -66,6 +66,10 @@ const AIInsightsPanel = ({ aqiData }: AIInsightsPanelProps) => {
         throw new Error(data.error);
       }
 
+      if (!Array.isArray(data?.insights) || !Array.isArray(data.recommendations) ||
+        !Object.prototype.hasOwnProperty.call(healthRiskColors, data.healthRisk)) {
+        throw new Error("Incomplete response from the air quality service.");
+      }
       setInsights(data);
       toast.success('AI insights generated successfully!');
     } catch (err) {
