@@ -185,7 +185,6 @@ const MapCard = ({ onLocationChange, fullHeight = false, layerSettings = default
   const markersRef = useRef<L.CircleMarker[]>([]);
   const userMarkerRef = useRef<L.Marker | null>(null);
   const popupRef = useRef<L.Popup | null>(null);
-  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const heatmapLayerRef = useRef<L.CircleMarker[]>([]);
   const industrialLayerRef = useRef<L.Circle[]>([]);
   const greenSpaceLayerRef = useRef<L.Circle[]>([]);
@@ -307,42 +306,43 @@ const MapCard = ({ onLocationChange, fullHeight = false, layerSettings = default
     );
   }, [onLocationChange]);
 
-  // Search for locations using Nominatim API
-  const searchLocations = useCallback(async (query: string) => {
-    if (query.length < 2) {
-      setSearchResults([]);
-      return;
-    }
+  useEffect(() => {
+    const query = searchQuery.trim();
+    setSearchResults([]);
+    setShowResults(false);
+    setIsSearching(false);
+    if (query.length < 2) return;
 
-    setIsSearching(true);
-    try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`
-      );
-      const data = await response.json();
-      setSearchResults(data);
-      setShowResults(true);
-    } catch (error) {
-      console.error('Search failed:', error);
-      setSearchResults([]);
-    } finally {
-      setIsSearching(false);
-    }
-  }, []);
-
-  // Debounced search
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setSearchQuery(value);
-
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current);
-    }
-
-    searchTimeoutRef.current = setTimeout(() => {
-      searchLocations(value);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`,
+          { signal }
+        );
+        if (!response.ok) throw new Error('City search failed');
+        const results = await response.json();
+        if (signal.aborted) return;
+        if (!Array.isArray(results)) throw new Error('Invalid city search response');
+        setSearchResults(results.filter(item =>
+          typeof item?.display_name === 'string' &&
+          Number.isFinite(parseFloat(item.lat)) && Number.isFinite(parseFloat(item.lon))
+        ));
+        setShowResults(true);
+      } catch {
+        if (!signal.aborted) toast.error('Could not search cities. Try again.');
+      } finally {
+        if (!signal.aborted) setIsSearching(false);
+      }
     }, 300);
-  };
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery]);
 
   // Clear search
   const handleClearSearch = () => {
@@ -727,13 +727,15 @@ const MapCard = ({ onLocationChange, fullHeight = false, layerSettings = default
               <input
                 type="text"
                 value={searchQuery}
-                onChange={handleSearchChange}
+                onChange={event => setSearchQuery(event.target.value)}
+                aria-label="Search city"
                 onFocus={() => searchResults.length > 0 && setShowResults(true)}
                 placeholder="Search city..."
                 className="bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground w-32"
               />
               {searchQuery && (
                 <button 
+                  aria-label="Clear city search"
                   onClick={handleClearSearch}
                   className="p-0.5 hover:bg-secondary/50 rounded transition-colors"
                 >
