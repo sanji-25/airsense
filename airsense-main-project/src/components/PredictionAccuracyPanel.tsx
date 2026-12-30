@@ -84,6 +84,9 @@
        if (fnError) throw new Error(fnError.message);
        if (result.error) throw new Error(result.error);
  
+       if (!Array.isArray(result?.predictions)) {
+         throw new Error("Incomplete response from the air quality service.");
+       }
        setData(result);
      } catch (err) {
        setError(err instanceof Error ? err.message : 'Failed to load accuracy data');
