@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
 export interface CitySearchResult {
@@ -14,12 +14,15 @@ export const useCitySearch = () => {
   const [error, setError] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  useEffect(() => () => abortControllerRef.current?.abort(), []);
+
   const searchCities = useCallback(async (keyword: string) => {
     // Cancel previous request
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
 
+    setError(null);
     if (!keyword || keyword.trim().length < 2) {
       setResults([]);
       setLoading(false);
@@ -27,14 +30,16 @@ export const useCitySearch = () => {
     }
 
     setLoading(true);
-    setError(null);
-    abortControllerRef.current = new AbortController();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     try {
       const { data, error: fnError } = await supabase.functions.invoke('search-cities', {
         body: { keyword: keyword.trim() }
       });
 
+      // The client can resolve even after cancellation. Only the latest search owns the UI.
+      if (controller.signal.aborted) return;
       if (fnError) {
         console.error('Search cities error:', fnError);
         setError(fnError.message);
@@ -50,6 +55,7 @@ export const useCitySearch = () => {
 
       setResults(data?.cities ?? []);
     } catch (err) {
+      if (controller.signal.aborted) return;
       if (err instanceof Error && err.name === 'AbortError') {
         return; // Ignore abort errors
       }
@@ -57,11 +63,13 @@ export const useCitySearch = () => {
       setError(err instanceof Error ? err.message : 'Search failed');
       setResults([]);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
   const clearResults = useCallback(() => {
+    abortControllerRef.current?.abort();
+    setLoading(false);
     setResults([]);
     setError(null);
   }, []);
