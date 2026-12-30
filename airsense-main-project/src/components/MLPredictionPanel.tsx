@@ -137,6 +137,11 @@
        if (fnError) throw new Error(fnError.message);
        if (data.error) throw new Error(data.error);
  
+       if (!Array.isArray(data?.hourlyForecast) || !Array.isArray(data.dailyForecast) ||
+         !Array.isArray(data.mlIndicators) || !Array.isArray(data.featureImportance) ||
+         !data.anomalyDetection || !data.momentum || !data.volatility) {
+         throw new Error("Incomplete response from the air quality service.");
+       }
        setPrediction(data);
        
        // Save predictions for accuracy tracking (fire and forget)
