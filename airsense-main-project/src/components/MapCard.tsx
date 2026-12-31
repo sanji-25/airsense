@@ -319,17 +319,22 @@ const MapCard = ({ onLocationChange, fullHeight = false, layerSettings = default
       setIsSearching(true);
       try {
         const response = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`,
+          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=en&format=json`,
           { signal }
         );
         if (!response.ok) throw new Error('City search failed');
-        const results = await response.json();
+        const payload = await response.json();
         if (signal.aborted) return;
+        const results = payload.results ?? [];
         if (!Array.isArray(results)) throw new Error('Invalid city search response');
         setSearchResults(results.filter(item =>
-          typeof item?.display_name === 'string' &&
-          Number.isFinite(parseFloat(item.lat)) && Number.isFinite(parseFloat(item.lon))
-        ));
+          typeof item?.name === 'string' &&
+          Number.isFinite(item.latitude) && Number.isFinite(item.longitude)
+        ).map(item => ({
+          display_name: [item.name, item.admin1, item.country].filter(Boolean).join(', '),
+          lat: String(item.latitude),
+          lon: String(item.longitude),
+        })));
         setShowResults(true);
       } catch {
         if (!signal.aborted) toast.error('Could not search cities. Try again.');
@@ -775,6 +780,10 @@ const MapCard = ({ onLocationChange, fullHeight = false, layerSettings = default
                   <span className="truncate text-foreground">{result.display_name}</span>
                 </button>
               ))}
+              <a href="https://open-meteo.com/" target="_blank" rel="noreferrer"
+                className="block px-3 py-1 text-xs text-muted-foreground hover:underline">
+                City data by Open-Meteo / GeoNames
+              </a>
             </div>
           )}
         </div>
